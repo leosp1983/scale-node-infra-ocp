@@ -1,0 +1,32 @@
+---
+- hosts: jumphost3.example.local
+  gather_facts: no
+  vars:
+    ansible_user: "{{usermachine}}"
+    ansible_ssh_pass: "{{passmachine}}"
+
+  tasks:
+
+    - include_role:
+        name: scale_machineset
+
+    - include_role:
+        name: create_node_f5
+      vars:
+        scale_machineset: 
+          - "{{ most_recent_node_ip_infra }}"
+          - "{{ most_recent_node_name_infra }}"
+          - "{{ most_recent_node_ip_dmz }}"
+          - "{{ most_recent_node_name_dmz }}"
+    
+    - include_role:
+        name: add_member_pool
+      vars:
+        scale_machineset: 
+          - "{{ most_recent_node_ip_infra }}"
+          - "{{ most_recent_node_name_infra }}"
+          - "{{ most_recent_node_ip_dmz }}"
+          - "{{ most_recent_node_name_dmz }}"
+    
+    - include_role:
+        name: remove_member_pool

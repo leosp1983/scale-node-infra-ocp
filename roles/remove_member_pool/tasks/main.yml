@@ -1,0 +1,60 @@
+- set_fact:
+    provider:
+      server: "10.22.1.222"
+      user: "{{userf5}}"
+      password: "{{passf5}}"
+      validate_certs: no
+
+- name: Obtendo o status dos nodes
+  bigip_command:
+    provider: "{{provider}}"
+    commands: show /ltm  pool /HML/POOL_OCP_4_INT_3SCALE_CORP_HTTPS members
+  register: pool_members_output_dmz
+  when: machineset == 'ocpdh-fvr5l-dmz'
+
+- name: Obtendo o status dos nodes
+  bigip_command:
+    provider: "{{provider}}"
+    commands: show /ltm  pool /HML/POOL_OCP_4_INT_Infra_Nodes_CORP_https members
+  register: pool_members_output_infra
+  when: machineset == 'ocpdh-fvr5l-infra'
+
+- name: Coletando nomes dos nodes offline
+  set_fact:
+    name_nodes_dmz: "{{ pool_members_output_dmz.stdout | regex_findall('\\bocp.*offline') }}"
+    ip_nodes_dmz: "{{ pool_members_output_dmz.stdout | regex_findall('\\boffline[^%]+') }}"
+  when: machineset == 'ocpdh-fvr5l-dmz'
+
+- name: Coletando ip dos nodes offline
+  set_fact:
+    name_nodes_infra: "{{ pool_members_output_infra.stdout | regex_findall('\\bocp.*offline') }}"
+    ip_nodes_infra: "{{ pool_members_output_infra.stdout | regex_findall('\\boffline[^%]+') }}"
+  when: machineset == 'ocpdh-fvr5l-infra'
+
+- name: Removendo nodes offline do pool POOL_OCP_4_INT_Infra_Nodes_CORP_https
+  bigip_pool_member:
+    provider: "{{provider}}"
+    state: absent
+    partition: HML
+    pool: "POOL_OCP_4_INT_Infra_Nodes_CORP_https"
+    name: "{{item.0}}"
+    address: "{{item.1}}"
+    port: 443
+  with_together:
+    - "{{ name_nodes_infra | regex_findall('\\bocp[^:]+') }}"
+    - "{{ ip_nodes_infra  | regex_findall('\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b') }}"
+  when: machineset == 'ocpdh-fvr5l-infra'
+
+- name: Removendo nodes offline do pool POOL_OCP_4_INT_3SCALE_CORP_HTTPS
+  bigip_pool_member:
+    provider: "{{provider}}"
+    state: absent
+    partition: HML
+    pool: "POOL_OCP_4_INT_3SCALE_CORP_HTTPS"
+    name: "{{item.0}}"
+    address: "{{item.1}}"
+    port: 443
+  with_together:
+    - "{{ name_nodes_dmz | regex_findall('\\bocp[^:]+') }}"
+    - "{{ ip_nodes_dmz  | regex_findall('\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b') }}"
+  when: machineset == 'ocpdh-fvr5l-dmz'

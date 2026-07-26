@@ -1,0 +1,32 @@
+- set_fact:
+    provider:
+      server: "10.22.1.222"
+      user: "{{userf5}}"
+      password: "{{passf5}}"
+      validate_certs: no
+
+- name: Criando node no F5
+  bigip_node:
+    provider: "{{provider}}"
+    description: "node infra dmz 3scale"
+    partition: HML
+    host: "{{item.0}}"
+    name: "{{item.1}}"
+    state: enabled
+  with_together:
+    - "{{most_recent_node_ip_dmz.stdout_lines}}"
+    - "{{most_recent_node_name_dmz.stdout_lines}}"
+  when: machineset == 'ocpdh-fvr5l-dmz'
+
+- name: Criando node no F5
+  bigip_node:
+    provider: "{{provider}}"
+    description: "node infra Openshift"
+    partition: HML
+    host: "{{item.0}}"
+    name: "{{item.1}}"
+    state: enabled
+  with_together:
+    - "{{most_recent_node_ip_infra.stdout_lines}}"
+    - "{{most_recent_node_name_infra.stdout_lines}}"
+  when: machineset == 'ocpdh-fvr5l-infra'

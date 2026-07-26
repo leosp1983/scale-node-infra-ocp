@@ -1,0 +1,44 @@
+- set_fact:
+    provider:
+      server: "10.22.1.222"
+      user: "{{userf5}}"
+      password: "{{passf5}}"
+      validate_certs: no
+
+- name: Adicionando node no pool POOL_OCP_4_INT_Infra_Nodes_CORP_https
+  bigip_pool_member:
+    pool: "POOL_OCP_4_INT_Infra_Nodes_CORP_https"
+    partition: HML
+    host: "{{item.0}}"
+    name: "{{item.1}}"
+    port: 443
+    description: "node infra dmz 3scale"
+    connection_limit: 0
+    rate_limit: 0
+    ratio: 1
+    state: present
+    priority_group: 0
+    provider: "{{provider}}"
+  with_together:
+    - "{{ most_recent_node_ip_infra.stdout_lines }}"
+    - "{{ most_recent_node_name_infra.stdout_lines }}"
+  when: machineset == 'ocpdh-fvr5l-infra'
+
+- name: Adicionando node no pool POOL_OCP_4_INT_3SCALE_CORP_HTTPS
+  bigip_pool_member:
+    pool: "POOL_OCP_4_INT_3SCALE_CORP_HTTPS"
+    partition: HML
+    host: "{{item.0}}"
+    name: "{{item.1}}"
+    port: 443
+    description: "node infra dmz 3scale"
+    connection_limit: 0
+    rate_limit: 0
+    ratio: 1
+    state: present
+    priority_group: 0
+    provider: "{{provider}}"
+  with_together:
+    - "{{ most_recent_node_ip_dmz.stdout_lines }}"
+    - "{{ most_recent_node_name_dmz.stdout_lines }}"
+  when: machineset == 'ocpdh-fvr5l-dmz'

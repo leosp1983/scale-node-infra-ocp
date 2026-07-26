@@ -1,0 +1,108 @@
+- name: Logando no openshift via ansible
+  community.okd.openshift_auth:
+    host: https://api.ocpdh.example.local:6443
+    username: "{{useropenshift}}"
+    password: "{{passopenshift}}"
+    validate_certs: false
+  register: openshift_auth_results
+
+- name: Logando no openshift via shell
+  ansible.builtin.shell: |
+    oc login --token={{openshift_auth_results.openshift_auth.api_key}} --server=https://api.ocpdh.example.local:6443 || /bin/true
+
+- name: Fazendo scale do router
+  ansible.builtin.shell: |
+    oc scale -n openshift-ingress-operator ingresscontroller dmz --replicas={{replicas}}
+  when: machineset == 'ocpdh-fvr5l-dmz'
+
+- name: Fazendo scale do router
+  ansible.builtin.shell: |
+    oc scale -n openshift-ingress-operator ingresscontroller default --replicas={{replicas}}
+  when: machineset == 'ocpdh-fvr5l-infra'
+
+- name: Fazendo o scale do node
+  kubernetes.core.k8s:
+    host: https://api.ocpdh.example.local:6443
+    api_key: "{{ openshift_auth_results.openshift_auth.api_key }}"
+    validate_certs: no
+    definition:
+      kind: MachineSet
+      apiVersion: machine.openshift.io/v1beta1
+      metadata:
+        name: "{{machineset}}"
+        namespace: openshift-machine-api
+      spec:
+        replicas: "{{replicas}}"
+
+- name: Validando o status da machine 
+  ansible.builtin.shell: |
+    oc get machine -n openshift-machine-api --no-headers -o custom-columns='PHASE:.status.phase' \
+    --sort-by='.metadata.creationTimestamp' | tail -n1
+  register: result
+  until: result.stdout.find("Running") != -1
+  retries: 20
+  delay: 60
+
+- name: Validando se o node subiu
+  ansible.builtin.shell: |
+    oc get nodes --no-headers -o custom-columns='NAME:.metadata.name' \
+    --sort-by='.metadata.creationTimestamp' | grep dmz | wc -l
+  register: machines
+  until: replicas == machines.stdout | int
+  retries: 10
+  delay: 60
+  when: machineset == 'ocpdh-fvr5l-dmz'
+
+- name: Coletando o nome do node  
+  ansible.builtin.shell: |
+    oc get nodes --no-headers -o custom-columns='NAME:.metadata.name' \
+    --sort-by='.metadata.creationTimestamp' | grep dmz | tail -n{{replicas}}
+  register: most_recent_node_name_dmz
+  when: machineset == 'ocpdh-fvr5l-dmz'
+
+- name: Coletando o ip do node 
+  ansible.builtin.shell: |
+    oc get nodes --no-headers -o custom-columns='INTERNAL_IP:.status.addresses[?(@.type=="InternalIP")].address' \
+    --sort-by='.metadata.creationTimestamp' | grep 10.22.27.* | tail -n{{replicas}}
+  register: most_recent_node_ip_dmz
+  when: machineset == 'ocpdh-fvr5l-dmz'
+
+- name: Validando a quantidade de nodes
+  ansible.builtin.shell: |
+    oc get nodes --no-headers -o custom-columns='NAME:.metadata.name' \
+    --sort-by='.metadata.creationTimestamp' | grep infra | wc -l
+  register: machines
+  until: replicas == machines.stdout | int
+  retries: 10
+  delay: 60
+  when: machineset == 'ocpdh-fvr5l-infra'
+
+- name: Coletando o nome do node  
+  ansible.builtin.shell: |
+    oc get nodes --no-headers -o custom-columns='NAME:.metadata.name' \
+    --sort-by='.metadata.creationTimestamp' | grep infra | tail -n{{replicas}}
+  register: most_recent_node_name_infra
+  when: machineset == 'ocpdh-fvr5l-infra'
+
+- name: Coletando o ip do node 
+  ansible.builtin.shell: |
+    oc get nodes --no-headers -o custom-columns='INTERNAL_IP:.status.addresses[?(@.type=="InternalIP")].address' \
+    --sort-by='.metadata.creationTimestamp' | grep 10.22.9.* | tail -n{{replicas}}
+  register: most_recent_node_ip_infra
+  when: machineset == 'ocpdh-fvr5l-infra'
+
+- name: Ajustando as labels dos nodes
+  ansible.builtin.shell: |
+    oc label nodes -l node-role.kubernetes.io/infra= node-role.kubernetes.io/worker-
+
+- name: Fazendo logout do openshift via ansible
+  community.okd.openshift_auth:
+    host: https://api.ocpdh.example.local:6443
+    api_key: "{{openshift_auth_results.openshift_auth.api_key}}"
+    validate_certs: false
+    state: absent
+  when: openshift_auth_results.openshift_auth.api_key is defined
+  ignore_errors: true
+  
+- name: Fazendo logout do openshift via shell
+  ansible.builtin.shell: oc logout || /bin/true
